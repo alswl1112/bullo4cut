@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>불로네컷</title>
 <link href="https://fonts.googleapis.com/css2?family=Jua&family=Gamja+Flower&family=Black+Han+Sans&family=Noto+Serif+KR:wght@600&family=Gowun+Batang:wght@700&family=Do+Hyeon&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"></script>
 <style>
 :root{--bg:#e8f4f1;--ink:#1d3b36;--accent:#3bb59b;--panel:#ffffff;--font:'Jua','Apple SD Gothic Neo','Malgun Gothic',sans-serif}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
@@ -36,6 +37,7 @@ video{width:100%;height:100%;object-fit:cover;transform:scaleX(-1)}
 .sw{display:flex;gap:10px;flex-wrap:wrap;justify-content:center}
 .sw button{width:36px;height:36px;border-radius:50%;border:3px solid var(--panel);box-shadow:0 0 0 1px rgba(0,0,0,.2);cursor:pointer}
 .sw button.on{box-shadow:0 0 0 3px var(--accent)}
+#qr{display:none;width:220px;max-width:70vw;height:auto;border-radius:10px;background:#fff}
 .btn{font-family:inherit;font-size:17px;border:0;border-radius:999px;padding:13px 30px;background:var(--accent);color:#fff;cursor:pointer}
 .btn.sub{background:transparent;color:var(--ink);border:2px solid var(--ink);opacity:.8}
 button:focus-visible,select:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
@@ -70,6 +72,9 @@ button:focus-visible,select:focus-visible{outline:3px solid var(--accent);outlin
     <p class="hint">이미지를 길게 눌러 저장하세요</p>
     <div class="panel">
       <div class="sw" id="sw"></div>
+      <button class="btn sub" id="qrBtn">QR로 폰에 받기</button>
+      <canvas id="qr" width="440" height="440"></canvas>
+      <p class="hint" id="qrMsg"></p>
     </div>
     <div class="opts"><button class="btn" id="dl">저장하기</button><button class="btn sub" id="reset">다시 찍기</button></div>
   </div>
@@ -152,7 +157,7 @@ function render(){
   x.letterSpacing='3px';x.font='38px '+st.font+',sans-serif';x.textAlign='right';
   x.fillText(st.date,W-p,H-foot/2-6);
   x.letterSpacing='0px';
-  $('#out').src=c.toDataURL('image/jpeg',.93);
+  $('#out').src=c.toDataURL('image/jpeg',.93);hideQR();
 }
 
 /* ---------- 결과 화면 컨트롤 ---------- */
@@ -166,6 +171,27 @@ $('#dl').onclick=()=>{const a=document.createElement('a');a.href=$('#out').src;a
 $('#reset').onclick=()=>{
   st.shots=[];$('#result').style.display='none';$('#camStage').style.display='';$('#opts').style.display='';
   $('#shotNo').textContent='1 / 4';$('.shutterWrap').style.visibility='visible';startCam();
+};
+/* ---------- QR (imgbb 업로드 → 이미지 주소를 QR로) ---------- */
+const IMGBB_KEY='여기에_API_KEY_붙여넣기';   // https://api.imgbb.com 에서 발급
+const EXPIRE_SEC=60*60*24*7;                 // 업로드 사진 보관 기간(초). 7일 후 자동 삭제
+function hideQR(){$('#qr').style.display='none';$('#qrMsg').textContent=''}
+$('#qrBtn').onclick=async()=>{
+  const msg=$('#qrMsg'),btn=$('#qrBtn');
+  if(!IMGBB_KEY||IMGBB_KEY.startsWith('여기에')){msg.textContent='코드 상단의 IMGBB_KEY에 API key를 넣어 주세요.';return}
+  if(!/^https?:/.test(location.protocol)&&location.hostname!=='localhost'){msg.textContent='https 주소에서 열어야 업로드할 수 있어요.'}
+  btn.disabled=true;hideQR();msg.textContent='업로드 중이에요…';
+  try{
+    const fd=new FormData();fd.append('image',$('#out').src.split(',')[1]);
+    const r=await fetch('https://api.imgbb.com/1/upload?expiration='+EXPIRE_SEC+'&key='+encodeURIComponent(IMGBB_KEY),{method:'POST',body:fd});
+    const j=await r.json();if(!j.success)throw new Error(j.error&&j.error.message||'upload failed');
+    const qr=qrcode(0,'M');qr.addData(j.data.url);qr.make();
+    const cv=$('#qr'),x=cv.getContext('2d'),n=qr.getModuleCount(),pad=24,m=(cv.width-pad*2)/n;
+    x.fillStyle='#fff';x.fillRect(0,0,cv.width,cv.height);x.fillStyle='#000';
+    for(let a=0;a<n;a++)for(let b=0;b<n;b++)if(qr.isDark(a,b))x.fillRect(pad+b*m,pad+a*m,Math.ceil(m),Math.ceil(m));
+    cv.style.display='block';msg.textContent='폰 카메라로 스캔하면 사진이 열려요. 열린 사진은 길게 눌러 저장하세요. (7일 뒤 삭제)';
+  }catch(e){msg.textContent='업로드에 실패했어요. 무료 서비스라 가끔 오류가 나요. 잠시 후 다시 눌러 주세요.'}
+  btn.disabled=false;
 };
 applyLay();startCam();
 </script>
