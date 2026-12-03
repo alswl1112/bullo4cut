@@ -173,7 +173,7 @@ $('#reset').onclick=()=>{
   $('#shotNo').textContent='1 / 4';$('.shutterWrap').style.visibility='visible';startCam();
 };
 /* ---------- QR (imgbb 업로드 → 이미지 주소를 QR로) ---------- */
-const IMGBB_KEY='여기에_API_KEY_붙여넣기';   // https://api.imgbb.com 에서 발급
+const IMGBB_KEY='5fedbfd24baa8eeaeb2b4e4279d486b8';   // https://api.imgbb.com 에서 발급
 const EXPIRE_SEC=60*60*24*7;                 // 업로드 사진 보관 기간(초). 7일 후 자동 삭제
 function hideQR(){$('#qr').style.display='none';$('#qrMsg').textContent=''}
 $('#qrBtn').onclick=async()=>{
