@@ -83,8 +83,8 @@ button:focus-visible,select:focus-visible{outline:3px solid var(--accent);outlin
 
 <script>
 const $=s=>document.querySelector(s);
-const COLORS=['#ffffff','#8b1a22','#1f5a36','#111111','#ffd6e0','#bfe7ff','#d4f5c4','#fff2a8','#e0ccff','#ff8fa3','#3b5bdb'];
-const st={shots:[],lay:'grid',sty:'plain',color:'#ffffff',date:'',font:"'Jua'"};
+const COLORS=['#ffffff','#111111','#ffd6e0','#bfe7ff','#d4f5c4','#fff2a8','#e0ccff','#ff8fa3','#3b5bdb'];
+const st={shots:[],lay:'grid',color:'#ffffff',date:'',font:"'Jua'"};
 let stream=null,busy=false;
 
 /* ---------- 레이아웃 정의 (카메라 비율 = 칸 비율, 잘림 없음) ---------- */
@@ -145,42 +145,12 @@ $('#shutter').onclick=async()=>{
 
 /* ---------- 합성 ---------- */
 function lum(h){const n=parseInt(h.slice(1),16);return (.299*(n>>16)+.587*((n>>8)&255)+.114*(n&255))/255}
-/* ---------- 크리스마스 스타일 ---------- */
-let seed=7;const R=()=>(seed=seed*16807%2147483647)/2147483647;
-function shape(x,k,a,b,w,h){x.beginPath();
-  if(k==='tree'){[[.5,0],[.72,.3],[.62,.3],[.86,.62],[.74,.62],[1,.94],[.57,.94],[.57,1],[.43,1],[.43,.94],[0,.94],[.26,.62],[.14,.62],[.38,.3],[.28,.3]].forEach(([u,v],i)=>x[i?'lineTo':'moveTo'](a+u*w,b+v*h));x.closePath()}
-  else if(k==='oval')x.ellipse(a+w/2,b+h/2,w/2,h/2,0,0,7);else x.roundRect(a,b,w,h,26)}
-function star(x,a,b,r,c){x.beginPath();for(let i=0;i<10;i++){const q=i%2?r*.42:r,t=-Math.PI/2+i*Math.PI/5;x.lineTo(a+q*Math.cos(t),b+q*Math.sin(t))}x.closePath();x.fillStyle=c;x.fill()}
-function orn(x,a,b,r,c){x.fillStyle='#e8c872';x.fillRect(a-r*.3,b-r*1.25,r*.6,r*.4);x.beginPath();x.arc(a,b,r,0,7);x.fillStyle=c;x.fill();x.beginPath();x.arc(a-r*.35,b-r*.35,r*.22,0,7);x.fillStyle='rgba(255,255,255,.7)';x.fill()}
-function wreath(x,a,b,r){x.beginPath();x.arc(a,b,r,0,7);x.lineWidth=r*.45;x.strokeStyle='#2f7a46';x.stroke();for(let i=0;i<5;i++){x.beginPath();x.arc(a+r*Math.cos(i*1.26),b+r*Math.sin(i*1.26),r*.13,0,7);x.fillStyle='#e53945';x.fill()}}
-function snow(x,a,b,s){x.strokeStyle='#fff';x.lineWidth=4;x.lineCap='round';for(let i=0;i<3;i++){const t=i*Math.PI/3;x.beginPath();x.moveTo(a-s*Math.cos(t),b-s*Math.sin(t));x.lineTo(a+s*Math.cos(t),b+s*Math.sin(t));x.stroke()}}
-function bow(x,a,b,s){x.fillStyle='#d62839';x.strokeStyle='#8a1220';x.lineWidth=3;
-  [-1,1].forEach(d=>{x.save();x.translate(a,b);x.rotate(d*.35);x.beginPath();x.ellipse(d*34*s,0,34*s,20*s,0,0,7);x.fill();x.stroke();x.restore()});
-  x.beginPath();x.arc(a,b,13*s,0,7);x.fill();x.stroke()}
-function xmas(x,W,H,p,cw,ch,cells,grid){
-  seed=7;x.fillStyle='rgba(255,255,255,.75)';
-  for(let i=0;i<W*H/2500;i++){x.beginPath();x.arc(R()*W,R()*H,1+R()*2.6,0,7);x.fill()}
-  const kinds=grid?['tree','oval','rect','tree']:['rect','rect','rect','rect'];
-  cells.forEach(([a,b],i)=>{
-    x.save();shape(x,kinds[i],a,b,cw,ch);x.clip();x.drawImage(st.shots[i],a,b,cw,ch);x.restore();
-    shape(x,kinds[i],a,b,cw,ch);x.lineJoin='round';x.lineWidth=12;x.strokeStyle='#2f7a46';x.stroke();
-  });
-  const pal=['#ffd54a','#4aa3df','#ffffff','#7fd48a'];
-  cells.forEach(([a,b],i)=>{
-    if(kinds[i]==='tree')star(x,a+cw/2,b+2,38,'#ffd54a');
-    else wreath(x,a+34,b+ch-34,26);
-    orn(x,a+cw-16,b+ch-16,22,pal[i]);snow(x,a+cw-26,b+34,16);
-  });
-  bow(x,p+90,64,1.5);
-}
 function render(){
   const {W,H,p,g,top,foot,cols,cw,ch}=L(st.lay);
   const c=document.createElement('canvas');c.width=W;c.height=H;const x=c.getContext('2d');
   x.fillStyle=st.color;x.fillRect(0,0,W,H);
   const ink=lum(st.color)>.55?'#222':'#fff';
-  const cells=st.shots.map((s,i)=>[p+(i%cols)*(cw+g),top+Math.floor(i/cols)*(ch+g)]);
-  if(st.sty==='xmas')xmas(x,W,H,p,cw,ch,cells,cols===2);
-  else st.shots.forEach((s,i)=>x.drawImage(s,cells[i][0],cells[i][1],cw,ch));
+  st.shots.forEach((s,i)=>x.drawImage(s,p+(i%cols)*(cw+g),top+Math.floor(i/cols)*(ch+g),cw,ch));
   x.fillStyle=ink;x.textBaseline='middle';
   const ls=26;x.font='84px '+st.font+',sans-serif';x.letterSpacing=ls+'px';x.textAlign='center';
   x.fillText('불로네컷',W/2+ls/2,top/2+p/4);
@@ -191,23 +161,19 @@ function render(){
 }
 
 /* ---------- 결과 화면 컨트롤 ---------- */
-function selSw(k){document.querySelectorAll('#sw button').forEach(x=>x.classList.toggle('on',x.dataset.c===k))}
 COLORS.forEach((col,i)=>{
   const b=document.createElement('button');b.style.background=col;b.setAttribute('aria-label','프레임 색상 '+col);
   if(i===0)b.classList.add('on');
-  b.dataset.c=col;b.onclick=()=>{st.sty='plain';st.color=col;selSw(col);render()};
+  b.onclick=()=>{st.color=col;document.querySelectorAll('#sw button').forEach(x=>x.classList.toggle('on',x===b));render()};
   $('#sw').appendChild(b);
 });
-(()=>{const b=document.createElement('button');b.dataset.c='xmas';b.textContent='🎄';b.setAttribute('aria-label','크리스마스 테마');
-  b.style.cssText="font-size:17px;line-height:1;padding:0;background:radial-gradient(circle at 28% 30%,#fff 0 2px,transparent 3px),radial-gradient(circle at 74% 70%,#fff 0 2px,transparent 3px),linear-gradient(135deg,#8b1a22 50%,#2f7a46 50%)";
-  b.onclick=()=>{st.sty='xmas';st.color='#8b1a22';selSw('xmas');render()};$('#sw').appendChild(b)})();
 $('#dl').onclick=()=>{const a=document.createElement('a');a.href=$('#out').src;a.download='bullone4cut.jpg';a.click()};
 $('#reset').onclick=()=>{
-  st.shots=[];st.sty='plain';st.color='#ffffff';selSw('#ffffff');$('#result').style.display='none';$('#camStage').style.display='';$('#opts').style.display='';
+  st.shots=[];$('#result').style.display='none';$('#camStage').style.display='';$('#opts').style.display='';
   $('#shotNo').textContent='1 / 4';$('.shutterWrap').style.visibility='visible';startCam();
 };
 /* ---------- QR (imgbb 업로드 → 이미지 주소를 QR로) ---------- */
-const IMGBB_KEY='여기에_API_KEY_붙여넣기';   // https://api.imgbb.com 에서 발급
+const IMGBB_KEY='5fedbfd24baa8eeaeb2b4e4279d486b8';   // https://api.imgbb.com 에서 발급
 const EXPIRE_SEC=60*60*24*7;                 // 업로드 사진 보관 기간(초). 7일 후 자동 삭제
 function hideQR(){$('#qr').style.display='none';$('#qrMsg').textContent=''}
 $('#qrBtn').onclick=async()=>{
