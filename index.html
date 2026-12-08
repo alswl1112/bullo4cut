@@ -181,6 +181,52 @@ function bwPhoto(src){
   }
   x.putImageData(im,0,0);bcache.set(src,c);return c;
 }
+/* ---------- 카툰 스타일: 블러로 질감 정리 → 색 단순화(포스터라이즈) → 외곽선 추출(Sobel) (비율 변형 없음) ---------- */
+const ccache=new WeakMap();
+function cartoonPhoto(src){
+  if(ccache.has(src))return ccache.get(src);
+  const w=src.width,h=src.height,c=document.createElement('canvas');c.width=w;c.height=h;
+  const x=c.getContext('2d');x.drawImage(src,0,0);
+  const im=x.getImageData(0,0,w,h),d=im.data,n=w*h;
+  // 1) 3x3 박스 블러 3회: 잔 노이즈를 지워 면이 깔끔해지게
+  let a=new Float32Array(n*3),b=new Float32Array(n*3);
+  for(let i=0;i<n;i++){a[i*3]=d[i*4];a[i*3+1]=d[i*4+1];a[i*3+2]=d[i*4+2]}
+  for(let pass=0;pass<3;pass++){
+    for(let y=0;y<h;y++)for(let u=0;u<w;u++){
+      let r=0,g=0,bl=0,k=0;
+      for(let dy=-1;dy<=1;dy++){const yy=y+dy;if(yy<0||yy>=h)continue;
+        for(let dx=-1;dx<=1;dx++){const uu=u+dx;if(uu<0||uu>=w)continue;const j=(yy*w+uu)*3;r+=a[j];g+=a[j+1];bl+=a[j+2];k++}}
+      const o=(y*w+u)*3;b[o]=r/k;b[o+1]=g/k;b[o+2]=bl/k;
+    }
+    [a,b]=[b,a];
+  }
+  // 2) 밝기 맵 → Sobel 외곽선
+  const lu=new Float32Array(n);
+  for(let i=0;i<n;i++)lu[i]=.299*a[i*3]+.587*a[i*3+1]+.114*a[i*3+2];
+  const edge=new Uint8Array(n),TH=38;
+  for(let y=1;y<h-1;y++)for(let u=1;u<w-1;u++){
+    const i=y*w+u;
+    const gx=-lu[i-w-1]-2*lu[i-1]-lu[i+w-1]+lu[i-w+1]+2*lu[i+1]+lu[i+w+1];
+    const gy=-lu[i-w-1]-2*lu[i-w]-lu[i-w+1]+lu[i+w-1]+2*lu[i+w]+lu[i+w+1];
+    if(Math.abs(gx)+Math.abs(gy)>TH*4)edge[i]=1;
+  }
+  // 3) 선을 한 픽셀 굵게(웹툰처럼 또렷하게)
+  const thick=new Uint8Array(n);
+  for(let y=1;y<h-1;y++)for(let u=1;u<w-1;u++){const i=y*w+u;if(edge[i]||edge[i-1]||edge[i+1]||edge[i-w]||edge[i+w])thick[i]=1}
+  // 4) 채도 올리고 색을 6단계로 단순화 + 외곽선 덧칠
+  const LV=6,st_=255/(LV-1);
+  for(let i=0;i<n;i++){
+    let r=a[i*3],g=a[i*3+1],bl=a[i*3+2];const gr=.299*r+.587*g+.114*bl;
+    r=gr+(r-gr)*1.4;g=gr+(g-gr)*1.4;bl=gr+(bl-gr)*1.4;
+    r=Math.round(Math.max(0,Math.min(255,r))/st_)*st_;g=Math.round(Math.max(0,Math.min(255,g))/st_)*st_;bl=Math.round(Math.max(0,Math.min(255,bl))/st_)*st_;
+    if(thick[i]){r=30;g=30;bl=42}
+    d[i*4]=r;d[i*4+1]=g;d[i*4+2]=bl;
+  }
+  x.putImageData(im,0,0);ccache.set(src,c);return c;
+}
+function halftone(x,W,H){x.fillStyle='rgba(240,170,40,.28)';for(let y=14;y<H;y+=34)for(let u=((y/34)%2?14:31);u<W;u+=34){x.beginPath();x.arc(u,y,5,0,7);x.fill()}}
+function spark(x,a,b,r){x.fillStyle='#fff';x.strokeStyle='#1e1e2a';x.lineWidth=5;x.lineJoin='round';x.beginPath();
+  for(let i=0;i<8;i++){const q=i%2?r*.28:r,t=-Math.PI/2+i*Math.PI/4;x.lineTo(a+q*Math.cos(t),b+q*Math.sin(t))}x.closePath();x.fill();x.stroke()}
 function paper(x,W,H){
   let s=99;const rnd=()=>(s=s*16807%2147483647)/2147483647;
   for(let i=0;i<W*H/900;i++){x.fillStyle=rnd()>.5?'rgba(120,90,50,.07)':'rgba(255,255,255,.10)';x.fillRect(rnd()*W,rnd()*H,1+rnd()*3,1+rnd()*3)}
@@ -195,21 +241,25 @@ function render(){
   const {W,H,p,g,top,foot,cols,cw,ch}=L(st.lay);
   const c=document.createElement('canvas');c.width=W;c.height=H;const x=c.getContext('2d');
   x.fillStyle=st.color;x.fillRect(0,0,W,H);
-  const vin=st.sty==='vintage',bw=st.sty==='bw';
-  const ink=vin?'#4a3624':bw?'#f2f2f2':(lum(st.color)>.55?'#222':'#fff');
+  const vin=st.sty==='vintage',bw=st.sty==='bw',toon=st.sty==='toon';
+  const ink=vin?'#4a3624':bw?'#f2f2f2':toon?'#ffffff':(lum(st.color)>.55?'#222':'#fff');
   if(vin){paper(x,W,H);x.strokeStyle='rgba(74,54,36,.55)';x.lineWidth=3;x.strokeRect(22,22,W-44,H-44);x.lineWidth=1.5;x.strokeRect(32,32,W-64,H-64)}
+  if(toon){halftone(x,W,H);spark(x,p+10,top/2+6,34);spark(x,W-p-10,top/2+6,34)}
   if(bw){x.strokeStyle='rgba(255,255,255,.45)';x.lineWidth=3;x.strokeRect(22,22,W-44,H-44);x.lineWidth=1.5;x.strokeRect(32,32,W-64,H-64)}
   st.shots.forEach((s,i)=>{
     const a=p+(i%cols)*(cw+g),b=top+Math.floor(i/cols)*(ch+g);
     if(vin){x.drawImage(vintagePhoto(s),a,b,cw,ch);x.strokeStyle='rgba(74,54,36,.9)';x.lineWidth=4;x.strokeRect(a,b,cw,ch)}
+    else if(toon){x.fillStyle='#1e1e2a';x.fillRect(a+10,b+10,cw,ch);x.drawImage(cartoonPhoto(s),a,b,cw,ch);x.strokeStyle='#1e1e2a';x.lineWidth=8;x.lineJoin='miter';x.strokeRect(a,b,cw,ch)}
     else if(bw){x.drawImage(bwPhoto(s),a,b,cw,ch);x.strokeStyle='#f2f2f2';x.lineWidth=4;x.strokeRect(a,b,cw,ch)}
     else x.drawImage(s,a,b,cw,ch);
   });
   x.fillStyle=ink;x.textBaseline='middle';
   const ls=26;x.font='84px '+st.font+',sans-serif';x.letterSpacing=ls+'px';x.textAlign='center';
+  if(toon){x.lineJoin='round';x.lineWidth=16;x.strokeStyle='#1e1e2a';x.strokeText('불로네컷',W/2+ls/2,top/2+p/4)}
   x.fillText('불로네컷',W/2+ls/2,top/2+p/4);
   x.letterSpacing='3px';x.font='38px '+st.font+',sans-serif';x.textAlign='right';
   if(vin)x.fillStyle='#a8541a';   // 필름 날짜 스탬프 느낌의 주황빛 갈색
+  if(toon){x.lineJoin='round';x.lineWidth=10;x.strokeStyle='#1e1e2a';x.strokeText(st.date,W-p,H-foot/2-6)}
   x.fillText(st.date,W-p,H-foot/2-6);
   x.letterSpacing='0px';
   if(vin)dust(x,W,H);
@@ -230,6 +280,9 @@ COLORS.forEach((col,i)=>{
 (()=>{const b=document.createElement('button');b.dataset.c='bw';b.setAttribute('aria-label','흑백 테마');
   b.style.background='linear-gradient(135deg,#ffffff 50%,#141414 50%)';
   b.onclick=()=>{st.sty='bw';st.color='#141414';selSw('bw');render()};$('#sw').appendChild(b)})();
+(()=>{const b=document.createElement('button');b.dataset.c='toon';b.textContent='✏️';b.setAttribute('aria-label','카툰 테마');
+  b.style.cssText="font-size:16px;line-height:1;padding:0;border-color:#1e1e2a;background:radial-gradient(circle,rgba(240,170,40,.5) 0 2px,transparent 3px) 0 0/8px 8px,#ffe9a8";
+  b.onclick=()=>{st.sty='toon';st.color='#ffe9a8';selSw('toon');render()};$('#sw').appendChild(b)})();
 $('#dl').onclick=()=>{const a=document.createElement('a');a.href=$('#out').src;a.download='bullone4cut.jpg';a.click()};
 $('#reset').onclick=()=>{
   st.shots=[];st.sty='plain';st.color='#ffffff';selSw('#ffffff');$('#result').style.display='none';$('#camStage').style.display='';$('#opts').style.display='';
